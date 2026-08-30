@@ -1,61 +1,117 @@
-# QRCode Generator API
+# QR Code Generator API
 
-REST API for generating QR Codes from any text or URL, with automatic storage on **AWS S3** and Docker-based execution in a single command.
+REST API that turns any text or URL into a QR Code image, stores it on **AWS S3**, and returns a public link to it. Runs in Docker with a single command.
+
+![Java](https://img.shields.io/badge/Java-21-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white)
+![Spring Boot](https://img.shields.io/badge/Spring_Boot-3.5.13-6DB33F?style=for-the-badge&logo=springboot&logoColor=white)
+![AWS S3](https://img.shields.io/badge/AWS_S3-Storage-569A31?style=for-the-badge&logo=amazons3&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-Containerized-2496ED?style=for-the-badge&logo=docker&logoColor=white)
+![Maven](https://img.shields.io/badge/Maven-3.9+-C71A36?style=for-the-badge&logo=apachemaven&logoColor=white)
+
+---
+
+## What this API does
+
+You send a piece of text. You get back a URL pointing to a PNG image of that text encoded as a QR Code.
+
+The image is **not** returned in the response body. It is uploaded to an S3 bucket first, and only the public link comes back. This is deliberate: a link can be pasted into an email, embedded in a web page, or printed, and it keeps working even when this API is offline. Returning raw bytes would tie every future use of the image to the API being up.
 
 ---
 
 ## How it works
 
 ```
-Client → POST /qrcode { "text": "..." }
-              ↓
-       Spring Boot (port 8080)
-              ↓
-       ZXing generates QR Code (PNG 200x200)
-              ↓
-       AWS SDK uploads to S3
-              ↓
-       Returns { "url": "https://..." }
+1.  Client                POST /qrcode  { "text": "https://example.com" }
+                                 │
+                                 ▼
+2.  QrCodeController      Reads the JSON body into a QrCodeGenerateRequest record
+                          and hands the raw string to the service layer.
+                                 │
+                                 ▼
+3.  QrCodeGeneratorService  Asks ZXing to encode the string into a 200x200
+                            bit matrix, then renders that matrix as PNG bytes
+                            in memory — nothing is ever written to local disk.
+                                 │
+                                 ▼
+4.  StoragePort            The service does not know what S3 is. It only knows
+    (interface)            an interface with one method: uploadFile(...).
+                                 │
+                                 ▼
+5.  S3StorageAdapter       The concrete implementation. Generates a random UUID
+                           as the object key, uploads the PNG through the AWS
+                           SDK v2, and builds the public URL of the object.
+                                 │
+                                 ▼
+6.  Client                200 OK  { "url": "https://bucket.s3.region.amazonaws.com/..." }
 ```
+
+### Why the `StoragePort` interface exists
+
+The service layer depends on an **abstraction**, not on Amazon. `QrCodeGeneratorService` imports `StoragePort` and never imports a single AWS class.
+
+That means swapping S3 for Google Cloud Storage, MinIO, Azure Blob, or even the local filesystem is one new class implementing the same interface — the generation logic stays untouched. It also makes the service testable without any network access: a fake implementation of `StoragePort` is enough to unit-test QR Code generation.
+
+This is the ports-and-adapters idea applied at a small scale: `ports/` holds what the application *needs*, `infrastructure/` holds *how* a specific vendor provides it.
 
 ---
 
 ## Stack
 
-| Technology | Version | Role |
-|---|---|---|
-| Java | 21 | Base language |
-| Spring Boot | 3.5.13 | Web framework and IoC container |
-| Spring Web | — | REST endpoint exposure |
-| Google ZXing | 3.5.2 | QR Code matrix generation and PNG rendering |
-| AWS SDK for Java v2 | 2.24.12 | File upload to S3 bucket |
-| Docker | 24+ | Containerization and isolated execution |
-| Maven | 3.9+ | Build and dependency management |
+| | Technology | Version | Role in this project |
+|---|---|---|---|
+| <img src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/java/java-original.svg" width="24"/> | **Java** | 21 | Base language — records are used for the request/response DTOs |
+| <img src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/spring/spring-original.svg" width="24"/> | **Spring Boot** | 3.5.13 | Dependency injection, embedded server, configuration binding |
+| <img src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/spring/spring-original.svg" width="24"/> | **Spring Web** | — | Exposes the REST endpoint and handles JSON serialization |
+| <img src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/google/google-original.svg" width="24"/> | **Google ZXing** | 3.5.2 | Encodes the text into a QR Code matrix and renders it as PNG |
+| <img src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/amazonwebservices/amazonwebservices-plain-wordmark.svg" width="24"/> | **AWS SDK for Java v2** | 2.24.12 | Uploads the generated image to an S3 bucket |
+| <img src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/docker/docker-original.svg" width="24"/> | **Docker** | 24+ | Multi-stage build and isolated execution |
+| <img src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/maven/maven-original.svg" width="24"/> | **Maven** | 3.9+ | Build lifecycle and dependency management |
 
-### Why AWS S3?
+---
 
-The generated QR Codes are stored as objects on S3 instead of being returned as binary in the response. This allows the public URL to be shared, embedded in emails, or printed — without depending on this API's availability. The AWS SDK v2 is used with environment-variable-based authentication, with no credentials hardcoded in the source.
+## Project structure
+
+```
+src/main/java/com/rechcosta/qrcode/generator/
+├── controller/
+│   └── QrCodeController.java          Receives POST /qrcode, delegates, maps the result to HTTP
+├── dto/
+│   ├── QrCodeGenerateRequest.java     Incoming payload:  { "text": "..." }
+│   └── QrCodeGenerateResponse.java    Outgoing payload:  { "url": "..." }
+├── service/
+│   └── QrCodeGeneratorService.java    Business logic: encode with ZXing, delegate the upload
+├── ports/
+│   └── StoragePort.java               Storage contract the service depends on
+├── infrastructure/
+│   └── S3StorageAdapter.java          AWS S3 implementation of that contract
+└── Application.java                   Spring Boot entry point
+```
+
+The dependency direction is always inward: `controller → service → port`. Infrastructure plugs into the port from the outside, so no business class ever depends on a vendor SDK.
 
 ---
 
 ## Prerequisites
 
 - Docker and Docker Compose installed
-- AWS account with an **S3 bucket created** and configured for public read access on objects
-- AWS credentials with `s3:PutObject` permission on the bucket
+- An AWS account with an **S3 bucket already created**
+- The bucket configured so that **objects are publicly readable** (public writes must stay blocked)
+- An IAM credential pair with the `s3:PutObject` permission on that bucket
 
 ---
 
 ## Configuration
 
-Create a `.env` file at the project root — it **must never be committed**:
+Create a `.env` file at the project root. It is already listed in `.gitignore` and **must never be committed**:
 
 ```env
 AWS_ACCESS_KEY_ID=your_access_key
 AWS_SECRET_ACCESS_KEY=your_secret_key
+AWS_REGION=us-east-1
+AWS_BUCKET_NAME=your-bucket-name
 ```
 
-The `.env` file is already listed in `.gitignore`. The `AWS_REGION` (default: `us-east-1`) and `AWS_BUCKET_NAME` (default: `qrcode`) variables are defined in the `Dockerfile` and can be overridden in `docker-compose.yml` when needed.
+Credentials are read by the AWS SDK straight from the environment — nothing is hardcoded anywhere in the source. `AWS_REGION` and `AWS_BUCKET_NAME` are injected into Spring through `application.properties`.
 
 ---
 
@@ -65,82 +121,74 @@ The `.env` file is already listed in `.gitignore`. The `AWS_REGION` (default: `u
 docker compose up --build
 ```
 
-The API will be available at `http://localhost:8080`.
+The API becomes available at `http://localhost:8080`.
+
+The `docker-compose.yml` used by that command:
+
+```yaml
+services:
+  api:
+    build: .
+    ports:
+      - "8080:8080"
+    env_file:
+      - .env
+```
+
+`env_file` passes the variables into the running container at startup, which is why credentials never need to be baked into the image itself.
+
+### Running without Docker
+
+```bash
+export $(cat .env | xargs)
+./mvnw spring-boot:run
+```
 
 ---
 
-## Testing with Insomnia
+## API reference
 
-### Request configuration
+### `POST /qrcode`
 
-| Field | Value |
-|---|---|
-| Method | `POST` |
-| URL | `http://localhost:8080/qrcode` |
-| Content-Type | `application/json` |
+**Request**
 
-### Request body
+| Field | Type | Description |
+|---|---|---|
+| `text` | string | Any string — a URL, plain text, structured data |
 
 ```json
 {
-  "text": "https://github.com/your-username"
+  "text": "https://github.com/rechcosta"
 }
 ```
 
-The `text` field accepts any string — URL, free text, structured data, etc.
-
-### Success response — `200 OK`
+**Response — `200 OK`**
 
 ```json
 {
-  "url": "https://qrcode.s3.us-east-1.amazonaws.com/f47ac10b-58cc-4372-a567-0e02b2c3d479"
+  "url": "https://your-bucket.s3.us-east-1.amazonaws.com/f47ac10b-58cc-4372-a567-0e02b2c3d479"
 }
 ```
 
-The returned URL points directly to the PNG file on S3 and can be opened in any browser.
+The URL points directly at the PNG stored on S3 and opens in any browser.
 
-### Error response — `500 Internal Server Error`
+**Response — `500 Internal Server Error`**
 
-Returned when QR Code generation or S3 upload fails (e.g., invalid credentials, non-existent bucket).
+Returned when QR Code generation or the S3 upload fails — invalid credentials, a bucket that does not exist, or a network failure reaching AWS.
 
----
+### Quick test with cURL
 
-## Project structure
-
-```
-src/
-└── main/
-    └── java/com/rechcosta/qrcode/generator/
-        ├── controller/
-        │   └── QrCodeController.java           # Receives POST /qrcode and delegates to the service
-        ├── dto/
-        │   ├── QrCodeGenerateRequest.java       # { "text": "..." }
-        │   └── QrCodeGenerateResponse.java      # { "url": "..." }
-        ├── ports/
-        │   └── StoragePort.java                # Storage abstraction interface
-        ├── infrastructure/
-        │   └── S3StorageAdapter.java           # Concrete implementation: upload to AWS S3
-        ├── service/
-        │   └── QrCodeGeneratorService.java     # Orchestrates generation (ZXing) + upload (StoragePort)
-        └── Application.java                    # Spring Boot entry point
-Dockerfile
-docker-compose.yml
-.env                                            # AWS credentials (not committed)
+```bash
+curl -X POST http://localhost:8080/qrcode \
+  -H "Content-Type: application/json" \
+  -d '{"text":"https://github.com/rechcosta"}'
 ```
 
-The `StoragePort` interface isolates the service from the concrete storage implementation — swapping S3 for another provider only requires a new implementation of the interface, with no changes to the service.
-
 ---
 
-## Security
+## Security notes
 
-- AWS credentials are **never** hardcoded; always injected via environment variables
-- The `.env` file is listed in `.gitignore`
-- The S3 bucket must be configured with **public read access for objects only** — public write must remain disabled
-- Write access is performed exclusively through IAM credentials with minimal permissions (`s3:PutObject`)
-
----
-
-## License
-
-MIT — see [LICENSE](./LICENSE)
+- AWS credentials live only in the environment, never in the source and never in an image layer
+- `.env` is git-ignored
+- The bucket grants **public read on objects only**; public write stays disabled
+- Uploads happen exclusively through an IAM credential scoped to the single permission the app needs: `s3:PutObject`
