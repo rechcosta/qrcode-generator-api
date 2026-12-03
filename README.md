@@ -2,11 +2,11 @@
 
 REST API that turns any text or URL into a QR Code image, stores it on **AWS S3**, and returns a public link to it. Runs in Docker with a single command.
 
-![Java](https://img.shields.io/badge/Java-21-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white)
-![Spring Boot](https://img.shields.io/badge/Spring_Boot-3.5.13-6DB33F?style=for-the-badge&logo=springboot&logoColor=white)
-![AWS S3](https://img.shields.io/badge/AWS_S3-Storage-569A31?style=for-the-badge&logo=amazons3&logoColor=white)
-![Docker](https://img.shields.io/badge/Docker-Containerized-2496ED?style=for-the-badge&logo=docker&logoColor=white)
-![Maven](https://img.shields.io/badge/Maven-3.9+-C71A36?style=for-the-badge&logo=apachemaven&logoColor=white)
+<picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/badge/Java-21-0D1117?style=for-the-badge&logo=openjdk&logoColor=F89820&labelColor=0D1117"><img src="https://img.shields.io/badge/Java-21-FFFFFF?style=for-the-badge&logo=openjdk&logoColor=E76F00&labelColor=FFFFFF" alt="Java"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/badge/Spring_Boot-3.5.13-0D1117?style=for-the-badge&logo=springboot&logoColor=6DB33F&labelColor=0D1117"><img src="https://img.shields.io/badge/Spring_Boot-3.5.13-FFFFFF?style=for-the-badge&logo=springboot&logoColor=6DB33F&labelColor=FFFFFF" alt="Spring Boot"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/badge/AWS_S3-Storage-0D1117?style=for-the-badge&logo=amazons3&logoColor=569A31&labelColor=0D1117"><img src="https://img.shields.io/badge/AWS_S3-Storage-FFFFFF?style=for-the-badge&logo=amazons3&logoColor=569A31&labelColor=FFFFFF" alt="AWS S3"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/badge/Docker-Containerized-0D1117?style=for-the-badge&logo=docker&logoColor=2496ED&labelColor=0D1117"><img src="https://img.shields.io/badge/Docker-Containerized-FFFFFF?style=for-the-badge&logo=docker&logoColor=2496ED&labelColor=FFFFFF" alt="Docker"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/badge/Maven-3.9+-0D1117?style=for-the-badge&logo=apachemaven&logoColor=C71A36&labelColor=0D1117"><img src="https://img.shields.io/badge/Maven-3.9+-FFFFFF?style=for-the-badge&logo=apachemaven&logoColor=C71A36&labelColor=FFFFFF" alt="Maven"></picture>
 
 ---
 
